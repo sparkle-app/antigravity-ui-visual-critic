@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UI Visual Saliency Analyzer v7 — автономная карта внимания</title>
+  <style>
+    :root {
+      --bg: #f7f5f0;
+      --surface: #ffffff;
+      --surface-muted: #f1eee7;
+      --border: #e2ddd3;
+      --text: #1c1b19;
+      --text-muted: #5c5851;
+      --accent: #d95d2b;
+      --accent-hover: #bd4c1f;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --gap: 16px;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-block-size: 100dvh;
+    }
+
+    .app {
+      max-inline-size: 1380px;
+      margin-inline: auto;
+      padding: 20px 24px 32px;
+      display: grid;
+      gap: var(--gap);
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-block-end: 12px;
+      border-block-end: 1px solid var(--border);
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    button, .file-btn {
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      min-block-size: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover:not(:disabled), .file-btn:hover {
+      background: var(--surface-muted);
+      border-color: #cbc4b6;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary, .file-btn.primary {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+
+    button.primary:hover:not(:disabled), .file-btn.primary:hover {
+      background: #33312d;
+      border-color: #33312d;
+    }
+
+    button.accent {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    button.accent:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    input[type="file"] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    .controls-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.84rem;
+    }
+
+    .control-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text-muted);
+    }
+
+    .control-item strong {
+      color: var(--text);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      min-inline-size: 34px;
+    }
+
+    .control-item input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+      inline-size: 96px;
+    }
+
+    .control-item input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(330px, 0.95fr);
+      gap: var(--gap);
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      min-inline-size: 0;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      min-block-size: 420px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 24px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      position: relative;
+      overflow: clip;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: #fdf6f2;
+    }
+
+    .dropzone.has-image {
+      border-style: solid;
+      border-width: 1px;
+      padding: 0;
+      min-block-size: auto;
+      background: #141413;
+    }
+
+    .drop-hint {
+      max-inline-size: 42ch;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    .drop-hint strong {
+      display: block;
+      color: var(--text);
+      font-size: 1rem;
+      margin-block-end: 6px;
+    }
+
+    canvas#outputCanvas {
+      display: none;
+      max-inline-size: 100%;
+      block-size: auto;
+      vertical-align: middle;
+    }
+
+    .dropzone.has-image canvas#outputCanvas {
+      display: block;
+    }
+
+    .dropzone.has-image .drop-hint {
+      display: none;
+    }
+
+    .legend {
+      margin-block-start: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .legend-bar {
+      flex: 1;
+      max-inline-size: 260px;
+      block-size: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(29, 140, 248, 0.18) 0%, #38bdf8 28%, #facc15 62%, #f97316 84%, #dc2626 100%);
+      border: 1px solid var(--border);
+    }
+
+    .metrics-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-block-end: 12px;
+    }
+
+    .metrics-header h2 {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 650;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-block-end: 14px;
+    }
+
+    .kpi {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+    }
+
+    .kpi-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .kpi-val {
+      font-size: 1.08rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-block-start: 2px;
+    }
+
+    .kpi-sub {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-block-start: 2px;
+      line-height: 1.3;
+    }
+
+    .report-box {
+      width: 100%;
+      min-block-size: 310px;
+      font-family: var(--mono);
+      font-size: 0.77rem;
+      line-height: 1.5;
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      resize: vertical;
+    }
+
+    .status-line {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-block-start: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title-group">
+        <h1>UI Visual Saliency Analyzer</h1>
+        <p>Локализованная карта внимания, доминирования фокусов и стабильный отчёт для субагента (100% локально в браузере)</p>
+      </div>
+      <div class="toolbar">
+        <label class="file-btn primary" for="fileInput">Загрузить скриншот</label>
+        <input type="file" id="fileInput" accept="image/*" />
+        <button id="downloadOverlayBtn" class="accent" disabled>Скачать saliency_overlay.png</button>
+        <button id="copyMetricsBtn" disabled>Копировать отчёт</button>
+      </div>
+    </header>
+
+    <div class="controls-bar">
+      <label class="control-item">
+        <span>Прозрачность</span>
+        <input type="range" id="opacitySlider" min="30" max="85" value="62" />
+        <strong id="opacityVal">62%</strong>
+      </label>
+      <label class="control-item" title="Меняет только визуальное отображение на карте, не влияет на стандартный отчёт">
+        <span>Отсечка (превью)</span>
+        <input type="range" id="cutoffSlider" min="20" max="55" value="36" />
+        <strong id="cutoffVal">36%</strong>
+      </label>
+      <label class="control-item">
+        <input type="checkbox" id="toggleMarkers" checked />
+        <span>Якоря (&ge;48%)</span>
+      </label>
+      <label class="control-item">
+        <input type="checkbox" id="toggleGazePath" checked />
+        <span>Маршрут взгляда</span>
+      </label>
+      <label class="control-item">
+        <input type="checkbox" id="priorToggle" checked />
+        <span>F-паттерн (22%)</span>
+      </label>
+      <label class="control-item">
+        <input type="checkbox" id="heatmapOnlyToggle" />
+        <span>Только карта</span>
+      </label>
+    </div>
+
+    <div class="workspace">
+      <section class="panel">
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <div class="drop-hint">
+            <strong>Перетащите скриншот сюда или нажмите Ctrl+V</strong>
+            Поддерживаются PNG, JPG, WebP. Изображение обрабатывается локально на Canvas и никуда не отправляется.
+          </div>
+          <canvas id="outputCanvas"></canvas>
+        </div>
+        <div class="legend">
+          <span>Прозрачный (фон / шум)</span>
+          <div class="legend-bar" aria-hidden="true"></div>
+          <span>Горячо (пик внимания)</span>
+        </div>
+        <div id="statusLine" class="status-line">Ожидание скриншота…</div>
+      </section>
+
+      <aside class="panel">
+        <div class="metrics-header">
+          <h2>Отчёт для субагента</h2>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Фокус</div>
+            <div class="kpi-val" id="kpiFocus">—</div>
+            <div class="kpi-sub" id="kpiFocusLabel">нет данных</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Иерархия</div>
+            <div class="kpi-val" id="kpiHierarchy">—</div>
+            <div class="kpi-sub" id="kpiHierarchyLabel">доминирование</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Якоря (&ge;48%)</div>
+            <div class="kpi-val" id="kpiAnchors">—</div>
+            <div class="kpi-sub" id="kpiAreaSub">активная / пик: —</div>
+          </div>
+        </div>
+
+        <textarea id="reportBox" class="report-box" readonly placeholder="После загрузки скриншота здесь появится структурированный текстовый отчёт для передачи в ui-visual-critic-subagent…"></textarea>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const ANCHOR_THRESHOLD = 0.48;    // Единый порог для маркеров, пунктира, счётчика и списка в отчёте
+      const SECONDARY_THRESHOLD = 0.36; // Нижний порог вторичных зон (только в текстовый отчёт, без кружков)
+      const STANDARD_CUTOFF = 0.36;     // Фиксированный стандарт отчёта для активной зоны (не зависит от ползунка превью)
+      const HOT_THRESHOLD = 0.62;       // Порог пиковой (горячей) зоны
+      const MAX_DRAWN_ANCHORS = 8;
+      const MAX_SECONDARY_ZONES = 4;
+
+      const fileInput = document.getElementById('fileInput');
+      const dropzone = document.getElementById('dropzone');
+      const outputCanvas = document.getElementById('outputCanvas');
+      const downloadOverlayBtn = document.getElementById('downloadOverlayBtn');
+      const copyMetricsBtn = document.getElementById('copyMetricsBtn');
+      const opacitySlider = document.getElementById('opacitySlider');
+      const opacityVal = document.getElementById('opacityVal');
+      const cutoffSlider = document.getElementById('cutoffSlider');
+      const cutoffVal = document.getElementById('cutoffVal');
+      const toggleMarkers = document.getElementById('toggleMarkers');
+      const toggleGazePath = document.getElementById('toggleGazePath');
+      const priorToggle = document.getElementById('priorToggle');
+      const heatmapOnlyToggle = document.getElementById('heatmapOnlyToggle');
+      const statusLine = document.getElementById('statusLine');
+      const reportBox = document.getElementById('reportBox');
+      const kpiFocus = document.getElementById('kpiFocus');
+      const kpiFocusLabel = document.getElementById('kpiFocusLabel');
+      const kpiHierarchy = document.getElementById('kpiHierarchy');
+      const kpiHierarchyLabel = document.getElementById('kpiHierarchyLabel');
+      const kpiAnchors = document.getElementById('kpiAnchors');
+      const kpiAreaSub = document.getElementById('kpiAreaSub');
+
+      let currentImage = null;
+      let currentFileName = 'screenshot';
+      let cachedResult = null;
+
+      // --- Math & Image Processing Helpers ---
+
+      function makeGaussianKernel(sigma) {
+        const radius = Math.max(1, Math.ceil(sigma * 2.5));
+        const size = radius * 2 + 1;
+        const kernel = new Float32Array(size);
+        const s2 = 2 * sigma * sigma;
+        let sum = 0;
+        for (let i = -radius; i <= radius; i++) {
+          const v = Math.exp(-(i * i) / s2);
+          kernel[i + radius] = v;
+          sum += v;
+        }
+        for (let i = 0; i < size; i++) kernel[i] /= sum;
+        return { kernel, radius };
+      }
+
+      function gaussianBlur(src, w, h, sigma) {
+        const { kernel, radius } = makeGaussianKernel(sigma);
+        const tmp = new Float32Array(w * h);
+        const dst = new Float32Array(w * h);
+
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          for (let x = 0; x < w; x++) {
+            let acc = 0;
+            for (let k = -radius; k <= radius; k++) {
+              let sx = x + k;
+              if (sx < 0) sx = 0;
+              else if (sx >= w) sx = w - 1;
+              acc += src[row + sx] * kernel[k + radius];
+            }
+            tmp[row + x] = acc;
+          }
+        }
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            let acc = 0;
+            for (let k = -radius; k <= radius; k++) {
+              let sy = y + k;
+              if (sy < 0) sy = 0;
+              else if (sy >= h) sy = h - 1;
+              acc += tmp[sy * w + x] * kernel[k + radius];
+            }
+            dst[y * w + x] = acc;
+          }
+        }
+        return dst;
+      }
+
+      function percentile(arr, p) {
+        const sorted = Float32Array.from(arr).sort();
+        const idx = Math.max(0, Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * p)));
+        return sorted[idx];
+      }
+
+      function normCompress(arr, pLo, pHi, gamma) {
+        const mn = percentile(arr, pLo);
+        const mx = percentile(arr, pHi);
+        const span = mx - mn;
+        const out = new Float32Array(arr.length);
+        if (span < 1e-6) return out;
+        for (let i = 0; i < arr.length; i++) {
+          let v = (arr[i] - mn) / span;
+          if (v < 0) v = 0;
+          else if (v > 1) v = 1;
+          out[i] = Math.pow(v, gamma);
+        }
+        return out;
+      }
+
+      function roundPercentTriple(bands, total) {
+        if (!total || total <= 1e-9) return [0, 0, 0];
+        const exact = bands.map(v => (v / total) * 100);
+        const floors = exact.map(Math.floor);
+        let remainder = 100 - (floors[0] + floors[1] + floors[2]);
+        const order = [0, 1, 2].sort((a, b) => (exact[b] - floors[b]) - (exact[a] - floors[a]));
+        for (let i = 0; i < remainder; i++) floors[order[i]]++;
+        return floors;
+      }
+
+      function zoneName(xPct, yPct) {
+        const v = yPct < 33.3 ? 'верхняя' : (yPct < 66.6 ? 'средняя' : 'нижняя');
+        const h = xPct < 33.3 ? 'левая' : (xPct < 66.6 ? 'центральная' : 'правая');
+        if (v === 'средняя' && h === 'центральная') return 'центр экрана';
+        return `${v} ${h} зона`;
+      }
+
+      function computeSaliency(img, usePrior) {
+        const t0 = performance.now();
+        const maxDim = 400;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(32, Math.round(img.naturalWidth * scale));
+        const h = Math.max(32, Math.round(img.naturalHeight * scale));
+        const n = w * h;
+
+        const workCanvas = document.createElement('canvas');
+        workCanvas.width = w;
+        workCanvas.height = h;
+        const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
+        wctx.drawImage(img, 0, 0, w, h);
+        const rgba = wctx.getImageData(0, 0, w, h).data;
+
+        const L = new Float32Array(n);
+        const RG = new Float32Array(n);
+        const BY = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const p = i * 4;
+          const r = rgba[p] / 255;
+          const g = rgba[p + 1] / 255;
+          const b = rgba[p + 2] / 255;
+          L[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          RG[i] = r - g;
+          BY[i] = b - 0.5 * (r + g);
+        }
+
+        // 1. 2D Structure Tensor (lambda_min): strong on text, icons, buttons, chart junctions;
+        // ZERO on flat backgrounds, modal scrims, and long straight 1D borders.
+        const gxxRaw = new Float32Array(n);
+        const gyyRaw = new Float32Array(n);
+        const gxyRaw = new Float32Array(n);
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            const gx =
+              -L[idx - w - 1] + L[idx - w + 1]
+              - 2 * L[idx - 1] + 2 * L[idx + 1]
+              - L[idx + w - 1] + L[idx + w + 1];
+            const gy =
+              -L[idx - w - 1] - 2 * L[idx - w] - L[idx - w + 1]
+              + L[idx + w - 1] + 2 * L[idx + w] + L[idx + w + 1];
+            gxxRaw[idx] = gx * gx;
+            gyyRaw[idx] = gy * gy;
+            gxyRaw[idx] = gx * gy;
+          }
+        }
+        const gxx = gaussianBlur(gxxRaw, w, h, 2.0);
+        const gyy = gaussianBlur(gyyRaw, w, h, 2.0);
+        const gxy = gaussianBlur(gxyRaw, w, h, 2.0);
+
+        const lambdaSqrt = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const tr = gxx[i] + gyy[i];
+          const det = Math.max(0, gxx[i] * gyy[i] - gxy[i] * gxy[i]);
+          const disc = Math.sqrt(Math.max(0, tr * tr * 0.25 - det));
+          lambdaSqrt[i] = Math.sqrt(Math.max(0, tr * 0.5 - disc));
+        }
+        const struct2D = gaussianBlur(lambdaSqrt, w, h, 2.0);
+
+        // Chroma deviation from page median
+        const medRG = percentile(RG, 0.5);
+        const medBY = percentile(BY, 0.5);
+        const chroma = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const dRG = RG[i] - medRG;
+          const dBY = BY[i] - medBY;
+          chroma[i] = Math.sqrt(dRG * dRG + dBY * dBY);
+        }
+        const chromaSm = gaussianBlur(chroma, w, h, 2.0);
+
+        // Strict content gate: suppresses flat modal scrims and low-level noise
+        const s2dP = percentile(struct2D, 0.985) + 1e-6;
+        const colP = percentile(chromaSm, 0.99) + 1e-6;
+        const contentGate = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const sGate = Math.min(1.0, (struct2D[i] / s2dP) * 2.2);
+          const cGate = Math.min(1.0, (chromaSm[i] / colP) * 1.9);
+          const raw = sGate > cGate ? sGate : cGate;
+          const g = (raw - 0.08) / 0.92;
+          contentGate[i] = g < 0 ? 0 : (g > 1 ? 1 : g);
+        }
+
+        // 2. Multiscale UI luminance contrast strictly gated by 2D/color content
+        const L1 = gaussianBlur(L, w, h, 1.2);
+        const L2 = gaussianBlur(L, w, h, 3.6);
+        const L3 = gaussianBlur(L, w, h, 8.5);
+        const lumCS = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const cs = Math.abs(L1[i] - L2[i]) * 0.50 + Math.abs(L2[i] - L3[i]) * 0.50;
+          lumCS[i] = cs * contentGate[i];
+        }
+
+        // 3. Area-aware color contrast (medium pooling weights element size)
+        const RG1 = gaussianBlur(RG, w, h, 2.0);
+        const RG2 = gaussianBlur(RG, w, h, 10.0);
+        const BY1 = gaussianBlur(BY, w, h, 2.0);
+        const BY2 = gaussianBlur(BY, w, h, 10.0);
+        const chromaSized = gaussianBlur(chroma, w, h, 5.2);
+        const colRaw = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const localC = Math.abs(RG1[i] - RG2[i]) + Math.abs(BY1[i] - BY2[i]);
+          colRaw[i] = localC * 0.28 + chromaSized[i] * 0.72;
+        }
+        const colMap = gaussianBlur(colRaw, w, h, 1.8);
+
+        // 4. Balanced compression across channels
+        const cLum = normCompress(lumCS, 0.05, 0.993, 0.72);
+        const cCol = normCompress(colMap, 0.05, 0.995, 0.82);
+        const c2D = normCompress(struct2D, 0.05, 0.993, 0.78);
+
+        // Negative-space / Isolation prominence at widget scale
+        const baseE = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          baseE[i] = 0.42 * cLum[i] + 0.32 * cCol[i] + 0.26 * c2D[i];
+        }
+        const localE = gaussianBlur(baseE, w, h, 4.5);
+        const surroundE = gaussianBlur(baseE, w, h, 18.0);
+        const isoRaw = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const diff = localE[i] - surroundE[i] * 0.68;
+          isoRaw[i] = diff > 0 ? diff : 0;
+        }
+        const cIso = normCompress(isoRaw, 0.05, 0.993, 0.85);
+
+        const combined = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          combined[i] = 0.36 * cLum[i] + 0.27 * cCol[i] + 0.21 * c2D[i] + 0.16 * cIso[i];
+        }
+
+        // Crisp localized foveal pooling (~1.45% of max screen dimension)
+        const foveaSigma = Math.max(2.8, Math.max(w, h) * 0.0145);
+        const sal = gaussianBlur(combined, w, h, foveaSigma);
+
+        // Soft F-pattern reading prior (22% max influence)
+        if (usePrior) {
+          for (let y = 0; y < h; y++) {
+            const yn = y / h;
+            for (let x = 0; x < w; x++) {
+              const xn = x / w;
+              const dx = (xn - 0.38) / 0.55;
+              const dy = (yn - 0.32) / 0.48;
+              const p = Math.exp(-0.5 * (dx * dx + dy * dy));
+              sal[y * w + x] *= (0.78 + 0.22 * p);
+            }
+          }
+        }
+
+        const pLow = percentile(sal, 0.12);
+        const pHigh = percentile(sal, 0.9985);
+        const span = Math.max(1e-6, pHigh - pLow);
+        for (let i = 0; i < n; i++) {
+          let v = (sal[i] - pLow) / span;
+          if (v < 0) v = 0;
+          else if (v > 1) v = 1;
+          sal[i] = v;
+        }
+
+        // --- UNIFIED 2D LOCAL MAXIMA + ELLIPTICAL & RIDGE-VALLEY NMS ---
+        // Primary anchors (>= 48%) drive markers, gaze path, and Focus/Hierarchy scores.
+        // Secondary zones (36–47%) are collected separately for late-scan context only (no canvas markers, zero score impact).
+        const winR = 3; // 7x7 window
+        const candidates = [];
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const v = sal[y * w + x];
+            if (v < SECONDARY_THRESHOLD) continue;
+            let isMax = true;
+            const y0 = Math.max(0, y - winR);
+            const y1 = Math.min(h - 1, y + winR);
+            const x0 = Math.max(0, x - winR);
+            const x1 = Math.min(w - 1, x + winR);
+            for (let yy = y0; yy <= y1 && isMax; yy++) {
+              const row = yy * w;
+              for (let xx = x0; xx <= x1; xx++) {
+                if (sal[row + xx] > v) {
+                  isMax = false;
+                  break;
+                }
+              }
+            }
+            if (isMax) candidates.push({ px: x, py: y, val: v });
+          }
+        }
+        candidates.sort((a, b) => b.val - a.val);
+
+        const rx = Math.max(12, w * 0.095);
+        const ry = Math.max(10, h * 0.095);
+
+        function isSuppressed(cand, list) {
+          for (const hs of list) {
+            const dx = (cand.px - hs.px) / rx;
+            const dy = (cand.py - hs.py) / ry;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < 1.0) return true;
+            if (d2 < 4.5) {
+              let minAlong = 1.0;
+              for (let s = 1; s < 11; s++) {
+                const t = s / 11;
+                const sx = Math.round(cand.px + (hs.px - cand.px) * t);
+                const sy = Math.round(cand.py + (hs.py - cand.py) * t);
+                const sv = sal[sy * w + sx];
+                if (sv < minAlong) minAlong = sv;
+              }
+              if (minAlong > cand.val * 0.82) return true;
+            }
+          }
+          return false;
+        }
+
+        const anchors = [];
+        const secondaryZones = [];
+
+        for (const cand of candidates) {
+          if (cand.val >= ANCHOR_THRESHOLD) {
+            if (isSuppressed(cand, anchors)) continue;
+            const xPct = Math.round((cand.px / w) * 100);
+            const yPct = Math.round((cand.py / h) * 100);
+            anchors.push({
+              rank: anchors.length + 1,
+              px: cand.px,
+              py: cand.py,
+              xNorm: cand.px / w,
+              yNorm: cand.py / h,
+              xPct,
+              yPct,
+              val: cand.val,
+              intensityPct: Math.max(48, Math.round(cand.val * 100)),
+              zone: zoneName(xPct, yPct)
+            });
+          } else {
+            if (secondaryZones.length >= MAX_SECONDARY_ZONES) continue;
+            if (isSuppressed(cand, anchors) || isSuppressed(cand, secondaryZones)) continue;
+            const xPct = Math.round((cand.px / w) * 100);
+            const yPct = Math.round((cand.py / h) * 100);
+            secondaryZones.push({
+              px: cand.px,
+              py: cand.py,
+              xNorm: cand.px / w,
+              yNorm: cand.py / h,
+              xPct,
+              yPct,
+              val: cand.val,
+              intensityPct: Math.min(47, Math.max(36, Math.round(cand.val * 100))),
+              zone: zoneName(xPct, yPct)
+            });
+          }
+        }
+
+        // Displayed markers, gaze path, and primary text list share the EXACT same subset
+        const displayedAnchors = anchors.slice(0, MAX_DRAWN_ANCHORS);
+
+        // --- Metrics Calculation (Fixed Standard Thresholds for Reproducibility) ---
+        let activePixels = 0;
+        let hotPixels = 0;
+        let massSum = 0;
+        let activeMassSum = 0;
+        const vBands = [0, 0, 0];
+        const hBands = [0, 0, 0];
+
+        for (let i = 0; i < n; i++) {
+          const v = sal[i];
+          if (v >= STANDARD_CUTOFF) activePixels++;
+          if (v >= HOT_THRESHOLD) hotPixels++;
+          if (v > 0.25) {
+            const m = Math.pow(v - 0.25, 1.6);
+            massSum += m;
+            const y = (i / w) | 0;
+            const x = i - y * w;
+            const vb = Math.min(2, Math.floor((y / h) * 3));
+            const hb = Math.min(2, Math.floor((x / w) * 3));
+            vBands[vb] += m;
+            hBands[hb] += m;
+          }
+          if (v > 0.30) {
+            const a = v - 0.30;
+            activeMassSum += a * a;
+          }
+        }
+
+        let entropy = 0;
+        if (activeMassSum > 1e-9) {
+          for (let i = 0; i < n; i++) {
+            if (sal[i] > 0.30) {
+              const a = sal[i] - 0.30;
+              const p = (a * a) / activeMassSum;
+              entropy -= p * Math.log(p);
+            }
+          }
+        }
+        const effectiveAreaPct = +((Math.exp(entropy) / n) * 100).toFixed(1);
+
+        // Internal spatial dispersion (used only inside Focus score, omitted as raw number from text report)
+        let spread = 0;
+        if (anchors.length >= 2) {
+          let wSum = 0, mx = 0, my = 0;
+          for (const a of anchors) {
+            wSum += a.val;
+            mx += (a.xPct / 100) * a.val;
+            my += (a.yPct / 100) * a.val;
+          }
+          mx /= wSum;
+          my /= wSum;
+          let varSum = 0;
+          for (const a of anchors) {
+            const dx = (a.xPct / 100) - mx;
+            const dy = (a.yPct / 100) - my;
+            varSum += (dx * dx + dy * dy) * a.val;
+          }
+          spread = Math.sqrt(varSum / wSum);
+        }
+
+        const activeAreaPct = +(activePixels / n * 100).toFixed(1);
+        const hotAreaPct = +(hotPixels / n * 100).toFixed(1);
+        const isBlankFrame = massSum <= 1e-6 || (anchors.length === 0 && activeAreaPct < 0.5);
+
+        let hierarchyScore = 0;
+        let focusScore = 0;
+        let focusLabel = 'Пустой или однотонный кадр';
+        let hierarchyLabel = 'Нет выраженных элементов';
+
+        if (!isBlankFrame) {
+          // Hierarchy Clarity (0..100): top-2 leaders dominance vs competing tail (#5..#9, /5)
+          const top2Mean = anchors.length >= 2
+            ? (anchors[0].val + anchors[1].val) * 0.5
+            : (anchors.length === 1 ? anchors[0].val : 0);
+          let tailSum = 0;
+          for (let i = 4; i < 9; i++) {
+            tailSum += i < anchors.length ? anchors[i].val : 0;
+          }
+          const tailMean = tailSum / 5;
+          hierarchyScore = anchors.length > 0
+            ? Math.max(0, Math.min(100, Math.round(((top2Mean - tailMean) / Math.max(1e-6, top2Mean)) * 100)))
+            : 0;
+
+          const areaScore = Math.max(0, Math.min(100, 100 - effectiveAreaPct * 3.5));
+          const spreadScore = Math.max(0, Math.min(100, 100 - Math.max(0, spread - 0.14) * 240));
+          focusScore = Math.max(0, Math.min(100, Math.round(
+            0.45 * hierarchyScore +
+            0.30 * areaScore +
+            0.25 * spreadScore -
+            Math.max(0, anchors.length - 5) * 3.0
+          )));
+
+          focusLabel = 'Умеренная иерархия';
+          if (focusScore >= 60) focusLabel = 'Собранный фокус, чёткие якоря';
+          else if (focusScore < 42) focusLabel = 'Рассеянный, взгляд прыгает по экрану';
+
+          hierarchyLabel = 'Умеренное разделение';
+          if (hierarchyScore >= 60) hierarchyLabel = 'Явные лидеры внимания';
+          else if (hierarchyScore < 50) hierarchyLabel = 'Плоская иерархия, много равных конкурентов';
+        }
+
+        const vPct = isBlankFrame ? [0, 0, 0] : roundPercentTriple(vBands, massSum);
+        const hPct = isBlankFrame ? [0, 0, 0] : roundPercentTriple(hBands, massSum);
+        const elapsedMs = Math.round(performance.now() - t0);
+
+        const listHeader = anchors.length > MAX_DRAWN_ANCHORS
+          ? `- Топ центров притяжения (показаны топ-${MAX_DRAWN_ANCHORS} из ${anchors.length}, порог >=48%):`
+          : `- Центры притяжения (всего ${anchors.length}, порог >=48%):`;
+
+        const secondaryLine = secondaryZones.length
+          ? `- Вторичные зоны (36–47%, поздний просмотр): ` +
+            secondaryZones.map(sz => `(${sz.xPct}%, ${sz.yPct}%) — ${sz.zone} [${sz.intensityPct}%]`).join('; ')
+          : '- Вторичные зоны (36–47%, поздний просмотр): не выделяются';
+
+        const reportLines = [
+          'SALIENCY_REPORT (алгоритмическая карта визуального веса):',
+          `- Концентрация фокуса: ${focusScore}/100 — ${focusLabel}`,
+          `- Иерархия доминирования: ${hierarchyScore}/100 — ${hierarchyLabel}`,
+          `- Конкурирующих якорей (>=48%): ${anchors.length}`,
+          `- Активная зона внимания (>=36%): ${activeAreaPct}% экрана | Пиковая зона (>=62%): ${hotAreaPct}%`,
+          `- Распределение по вертикали: верх ${vPct[0]}% | центр ${vPct[1]}% | низ ${vPct[2]}%`,
+          `- Распределение по горизонтали: лево ${hPct[0]}% | центр ${hPct[1]}% | право ${hPct[2]}%`,
+          listHeader,
+          ...(displayedAnchors.length
+            ? displayedAnchors.map(hs => `  #${hs.rank}: (${hs.xPct}%, ${hs.yPct}%) — ${hs.zone} [вес ${hs.intensityPct}%]`)
+            : ['  выраженных центров притяжения (>=48%) не обнаружено']),
+          secondaryLine
+        ];
+
+        const metrics = {
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          isBlankFrame,
+          focusScore,
+          focusLabel,
+          hierarchyScore,
+          hierarchyLabel,
+          effectiveAreaPct,
+          anchorsCount: anchors.length,
+          activeAreaPct,
+          hotAreaPct,
+          verticalDistribution: { top: vPct[0], middle: vPct[1], bottom: vPct[2] },
+          horizontalDistribution: { left: hPct[0], center: hPct[1], right: hPct[2] },
+          hotspots: displayedAnchors,
+          secondaryZones,
+          elapsedMs
+        };
+
+        return { w, h, sal, metrics, reportText: reportLines.join('\n') };
+      }
+
+      // Clean perceptual heatmap: 100% transparent below preview cutoff
+      function heatmapColor(v, cutoff) {
+        if (v < cutoff) return [0, 0, 0, 0];
+        const t = Math.min(1, (v - cutoff) / Math.max(0.05, 1 - cutoff));
+        const s = Math.pow(t, 1.15);
+        const stops = [
+          [0.00,  56, 189, 248, 0.00],
+          [0.24,  56, 189, 248, 0.34],
+          [0.48, 250, 204,  21, 0.68],
+          [0.74, 249, 115,  22, 0.88],
+          [1.00, 220,  38,  38, 1.00]
+        ];
+        for (let i = 0; i < stops.length - 1; i++) {
+          const a = stops[i], b = stops[i + 1];
+          if (s >= a[0] && s <= b[0]) {
+            const f = (s - a[0]) / (b[0] - a[0]);
+            return [
+              Math.round(a[1] + (b[1] - a[1]) * f),
+              Math.round(a[2] + (b[2] - a[2]) * f),
+              Math.round(a[3] + (b[3] - a[3]) * f),
+              a[4] + (b[4] - a[4]) * f
+            ];
+          }
+        }
+        return [220, 38, 38, 1.0];
+      }
+
+      function renderOverlay() {
+        if (!currentImage || !cachedResult) return;
+        const { w, h, sal, metrics } = cachedResult;
+        const fullW = currentImage.naturalWidth;
+        const fullH = currentImage.naturalHeight;
+
+        outputCanvas.width = fullW;
+        outputCanvas.height = fullH;
+        const ctx = outputCanvas.getContext('2d');
+
+        if (heatmapOnlyToggle.checked) {
+          ctx.fillStyle = '#0e0e10';
+          ctx.fillRect(0, 0, fullW, fullH);
+        } else {
+          ctx.drawImage(currentImage, 0, 0, fullW, fullH);
+        }
+
+        const hmCanvas = document.createElement('canvas');
+        hmCanvas.width = w;
+        hmCanvas.height = h;
+        const hctx = hmCanvas.getContext('2d');
+        const imgData = hctx.createImageData(w, h);
+        const d = imgData.data;
+        const maxAlpha = Number(opacitySlider.value) / 100;
+        const cutoff = Number(cutoffSlider.value) / 100;
+
+        for (let i = 0; i < w * h; i++) {
+          const [r, g, b, a] = heatmapColor(sal[i], cutoff);
+          const p = i * 4;
+          d[p] = r;
+          d[p + 1] = g;
+          d[p + 2] = b;
+          d[p + 3] = Math.round(a * maxAlpha * 255);
+        }
+        hctx.putImageData(imgData, 0, 0);
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(hmCanvas, 0, 0, fullW, fullH);
+
+        const baseR = Math.max(13, Math.min(22, Math.round(Math.min(fullW, fullH) * 0.019)));
+        const edgePad = Math.ceil(baseR * 1.65);
+
+        const pts = metrics.hotspots.map(hs => ({
+          ...hs,
+          cx: Math.max(edgePad, Math.min(fullW - edgePad, Math.round(hs.xNorm * fullW))),
+          cy: Math.max(edgePad, Math.min(fullH - edgePad, Math.round(hs.yNorm * fullH)))
+        }));
+
+        // Gaze Path connecting ALL drawn anchors (#1 -> #N, unified threshold >= 48%)
+        if (toggleGazePath.checked && pts.length > 1) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.setLineDash([Math.max(6, baseR * 0.45), Math.max(5, baseR * 0.35)]);
+
+          ctx.beginPath();
+          ctx.moveTo(pts[0].cx, pts[0].cy);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].cx, pts[i].cy);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+          ctx.lineWidth = Math.max(3.5, baseR * 0.22);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(24, 24, 27, 0.72)';
+          ctx.lineWidth = Math.max(1.8, baseR * 0.11);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Numbered anchor markers (100% synced with gaze path & report list)
+        if (toggleMarkers.checked) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = `700 ${Math.round(baseR * 0.88)}px system-ui, sans-serif`;
+
+          for (const hs of pts) {
+            ctx.beginPath();
+            ctx.arc(hs.cx, hs.cy, baseR * 1.38, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+            ctx.lineWidth = Math.max(2, Math.round(baseR * 0.13));
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(hs.cx, hs.cy, baseR, 0, Math.PI * 2);
+            ctx.fillStyle = hs.rank <= 2 ? 'rgba(217, 56, 30, 0.92)' : 'rgba(24, 24, 27, 0.88)';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(1.5, Math.round(baseR * 0.10));
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(`#${hs.rank}`, hs.cx, hs.cy + 1);
+          }
+        }
+      }
+
+      function runAnalysis(img, name) {
+        currentImage = img;
+        currentFileName = (name || 'screenshot').replace(/\.[^.]+$/, '');
+        cachedResult = computeSaliency(img, priorToggle.checked);
+        dropzone.classList.add('has-image');
+        renderOverlay();
+
+        const m = cachedResult.metrics;
+        kpiFocus.textContent = `${m.focusScore}/100`;
+        kpiFocusLabel.textContent = m.focusLabel;
+        kpiHierarchy.textContent = `${m.hierarchyScore}/100`;
+        kpiHierarchyLabel.textContent = m.hierarchyLabel;
+        kpiAnchors.textContent = `${m.anchorsCount}`;
+        kpiAreaSub.textContent = `активная ${m.activeAreaPct}% • пик ${m.hotAreaPct}%`;
+        reportBox.value = cachedResult.reportText;
+        statusLine.textContent = `Готово: ${m.width}×${m.height}px • расчёт за ${m.elapsedMs} мс`;
+
+        downloadOverlayBtn.disabled = false;
+        copyMetricsBtn.disabled = false;
+      }
+
+      function loadFile(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => runAnalysis(img, file.name);
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) loadFile(file);
+        e.target.value = '';
+      });
+
+      dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('dragover');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evt => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('dragover');
+        });
+      });
+
+      dropzone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) loadFile(file);
+      });
+
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items || [];
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            loadFile(item.getAsFile());
+            break;
+          }
+        }
+      });
+
+      opacitySlider.addEventListener('input', () => {
+        opacityVal.textContent = `${opacitySlider.value}%`;
+        renderOverlay();
+      });
+
+      // Preview-only cutoff slider: updates canvas rendering without mutating reproducible report metrics
+      cutoffSlider.addEventListener('input', () => {
+        cutoffVal.textContent = `${cutoffSlider.value}%`;
+        renderOverlay();
+      });
+
+      toggleMarkers.addEventListener('change', renderOverlay);
+      toggleGazePath.addEventListener('change', renderOverlay);
+      heatmapOnlyToggle.addEventListener('change', renderOverlay);
+
+      priorToggle.addEventListener('change', () => {
+        if (currentImage) runAnalysis(currentImage, currentFileName);
+      });
+
+      downloadOverlayBtn.addEventListener('click', () => {
+        if (!currentImage) return;
+        const a = document.createElement('a');
+        a.download = `${currentFileName}_saliency_overlay.png`;
+        a.href = outputCanvas.toDataURL('image/png');
+        a.click();
+      });
+
+      copyMetricsBtn.addEventListener('click', async () => {
+        if (!cachedResult) return;
+        try {
+          await navigator.clipboard.writeText(cachedResult.reportText);
+          const prev = copyMetricsBtn.textContent;
+          copyMetricsBtn.textContent = 'Скопировано';
+          setTimeout(() => { copyMetricsBtn.textContent = prev; }, 1400);
+        } catch {
+          reportBox.select();
+          document.execCommand('copy');
+        }
+      });
+
+      window.analyzeSaliencyDataUrl = (dataUrl, options = {}) => {
+        return new Promise((resolve, reject) => {
+          if (typeof options.usePrior === 'boolean') priorToggle.checked = options.usePrior;
+          if (typeof options.showMarkers === 'boolean') toggleMarkers.checked = options.showMarkers;
+          if (typeof options.showGazePath === 'boolean') toggleGazePath.checked = options.showGazePath;
+          if (typeof options.heatmapOnly === 'boolean') heatmapOnlyToggle.checked = options.heatmapOnly;
+          if (typeof options.opacity === 'number') {
+            opacitySlider.value = String(options.opacity);
+            opacityVal.textContent = `${options.opacity}%`;
+          }
+          if (typeof options.cutoff === 'number') {
+            cutoffSlider.value = String(options.cutoff);
+            cutoffVal.textContent = `${options.cutoff}%`;
+          }
+          const img = new Image();
+          img.onload = () => {
+            runAnalysis(img, options.fileName || 'screenshot');
+            resolve({
+              reportText: cachedResult.reportText,
+              metrics: cachedResult.metrics,
+              overlayDataUrl: outputCanvas.toDataURL('image/png')
+            });
+          };
+          img.onerror = () => reject(new Error('Не удалось декодировать изображение'));
+          img.src = dataUrl;
+        });
+      };
+    })();
+  </script>
+</body>
+</html>
